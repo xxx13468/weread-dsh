@@ -137,3 +137,50 @@ describe('源码防回归扫描（v1.9.12）', () => {
     assert.deepEqual(offenders, [], `发现绕过动态注入的 ctx.connection 直访：\n${offenders.join('\n')}`);
   });
 });
+
+describe('admit 注入声明（DSH 0.3.0-rc.2 回归）', () => {
+  // 真实 DSH 的 connection.admit() 内部会访问 this.authentication（服务 connection.authentication）。
+  // Cordis 对服务属性逐项做 inject 守卫：只声明 ['connection'] 时 admit(req) 会抛
+  // `cannot get property "connection.authentication" without inject`，被插件当拒绝 → 面板全量 401。
+  const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+  const src = fs.readFileSync(path.join(root, 'index.js'), 'utf8');
+  function makeService(declared) {
+    const allowed = new Set(declared);
+    // guard：admit 内部访问 this.authentication，只有当声明里含 connection.authentication 才放行
+    const service = {
+      async admit(request) {
+        if (!allowed.has('connection.authentication')) throw new Error('cannot get property "connection.authentication" without inject');
+        return typeof request?.headers?.cookie === 'string' && request.headers.cookie.includes('dsh-desktop-session=')
+          ? { peer: { id: 'owner' } }
+          : { rejection: 401 };
+      },
+    };
+    return service;
+  }
+  async function authWith(declared) {
+    const service = makeService(declared);
+    let admitFn = null;
+    const ctx = {
+      inject(_deps, cb) { return cb({ connection: service }); },
+    };
+    // 与 index.js 第 1261-1264 行一致的捕获写法
+    ctx.inject(declared, (ctx2) => {
+      admitFn = typeof ctx2.connection?.admit === 'function' ? ctx2.connection.admit.bind(ctx2.connection) : null;
+      return () => { admitFn = null; };
+    });
+    return createCallerAuthenticated({ bearerOk, getAdmit: () => admitFn });
+  }
+  test('index.js 的 admit 动态注入同时声明 connection 与 connection.authentication', () => {
+    assert.match(src, /ctx\.inject\(\['connection', 'connection\.authentication'\], \(ctx2\) => \{/,
+      'admit 回调的 inject 声明应同时包含 connection 与 connection.authentication');
+  });
+  test('只声明 connection（旧写法）：admit 内部被守卫抛错 → 判假（面板 401 根因）', async () => {
+    const auth = await authWith(['connection']);
+    assert.equal(await auth(req({ cookie: 'dsh-desktop-session=abc' })), false);
+  });
+  test('两项都声明（修复写法）：带桌面会话 cookie 准入；无凭据仍拒绝', async () => {
+    const auth = await authWith(['connection', 'connection.authentication']);
+    assert.equal(await auth(req({ cookie: 'dsh-desktop-session=abc' })), true);
+    assert.equal(await auth(req({})), false);
+  });
+});

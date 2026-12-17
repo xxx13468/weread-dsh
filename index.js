@@ -1256,8 +1256,11 @@ export function apply(ctx, rawConfig = {}) {
   // `cannot get property "connection" without inject`（?. 可选链无法绕过代理 get 拦截）。
   // 用动态注入 ctx.inject 捕获 admit：desktop 有 connection 服务则激活；headless 没有
   // 则 admitFn 保持 null，插件照常工作、认证降级为仅 Bearer（fail-closed 503）。
+  // 修复（DSH 0.3.0-rc.2）：admit 内部还要访问 connection.authentication；Cordis 对服务
+  // 属性逐项做 inject 守卫，只声明 connection 时 admit(req) 会抛 `cannot get property
+  // "connection.authentication" without inject`，被当作拒绝 → 面板全量 401。两项一起声明。
   let admitFn = null;
-  ctx.inject(['connection'], (ctx2) => {
+  ctx.inject(['connection', 'connection.authentication'], (ctx2) => {
     admitFn = typeof ctx2.connection?.admit === 'function' ? ctx2.connection.admit.bind(ctx2.connection) : null;
     return () => { admitFn = null; };
   });
