@@ -1,6 +1,6 @@
 - insert:
     - id: weread
-      name: '@local/dsh-weread'
+      name: 'weread-dsh'
       config:
         outputPath: ''
         fileNameTemplate: '{{title}}'

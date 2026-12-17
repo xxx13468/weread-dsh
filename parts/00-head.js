@@ -4,7 +4,7 @@
  * 所有样式走 --dsw-alias-* 主题令牌；无 iframe、无外部 CDN。
  */
 window.__ModuleLoader__.load({
-  id: '@local/dsh-weread',
+  id: 'weread-dsh',
   factory(require) {
     const React = require('react');
     const h = React.createElement;

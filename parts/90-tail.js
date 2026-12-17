@@ -496,7 +496,7 @@
         });
         ctx.slots.inject('plugins.row.config', function* () {
           yield ctx.slots.register({
-            name: 'plugins.row.config', key: '@local/dsh-weread#weread', label: () => W.t.rowConfig,
+            name: 'plugins.row.config', key: 'weread-dsh#weread', label: () => W.t.rowConfig,
           }, W.WereadRowConfig);
         });
         // §11-1 对话输入框 @ 选书：注册 inputTriggers 源（防御式：服务缺失/形状不符静默跳过）
